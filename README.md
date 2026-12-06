@@ -1,10 +1,6 @@
 ![Air Canvas — Gesture drawing](./cover.svg)
 
-**[Open the canvas source](index.html) · [Gesture controls](script.js) · [Local setup](#try-it-locally)**
-
----
-
-Draw over a live camera feed with one hand. MediaPipe tracks your fingertips and the browser draws each stroke on a transparent canvas.
+Try signing your name in the air. Hold up your index finger to draw the first letter, then close your hand before moving to the next one. That pause keeps the letters from running together.
 
 | Gesture | Action |
 | :--- | :--- |
@@ -13,10 +9,10 @@ Draw over a live camera feed with one hand. MediaPipe tracks your fingertips and
 | Four fingers extended | Erase part of the drawing |
 | Closed hand | Pause between strokes |
 
-## Try it locally
+## Open the canvas
 
 Run `python -m http.server 8000` in this directory, open [localhost:8000](http://localhost:8000) and allow camera access. The hand tracker downloads from a CDN, so the first load needs a connection.
 
 Choose **Save PNG** to export the drawing without the camera feed. Resizing the window resets the canvas.
 
-[Gesture logic](script.js) · [Canvas layout](index.html) · [Styles](style.css)
+To change how the brush responds, start with [onResults in script.js](script.js). The hand tracker reads finger positions on each frame. The toolbar uses the same actions for gestures, clicks and keyboard input.
