@@ -6,15 +6,12 @@ const videoElement = document.getElementById('input_video');
 const canvasElement = document.getElementById('output_canvas');
 const canvasCtx = canvasElement.getContext('2d');
 const statusText = document.getElementById('status');
-const overlay = document.getElementById('ai-result-overlay');
-const resultImg = document.getElementById('ai-result-img');
-
 // --- APP STATE VARIABLES ---
 let drawColor = '#00FF00';
 let canvasWidth = window.innerWidth;
 let canvasHeight = window.innerHeight;
 let lastX = 0, lastY = 0;
-let isProcessingAI = false;
+
 
 // Define UI Buttons
 let buttons = [
@@ -49,11 +46,6 @@ window.addEventListener('resize', resizeCanvas);
 resizeCanvas(); 
 
 // --- UI FUNCTIONS ---
-window.closeOverlay = function() {
-    overlay.style.display = 'none';
-    isProcessingAI = false;
-}
-
 function handleButtonClick(btn) {
     if (btn.action === 'color') {
         drawColor = btn.val;
@@ -62,23 +54,39 @@ function handleButtonClick(btn) {
     } else if (btn.action === 'clear') {
         canvasCtx.clearRect(0, 0, canvasWidth, canvasHeight);
     } else if (btn.action === 'magic') {
-        triggerAIGeneration();
+        saveDrawing();
     }
 }
 
-async function triggerAIGeneration() {
-    isProcessingAI = true;
-    statusText.innerText = "✨ Generating AI Image...";
-    setTimeout(() => {
-        resultImg.src = "https://placehold.co/512x512/6a11cb/white?text=AI+Generated+Version";
-        overlay.style.display = 'flex';
-        statusText.innerText = "✨ Done!";
-    }, 3000);
+function saveDrawing() {
+    const sheet = document.createElement('canvas');
+    sheet.width = canvasWidth;
+    sheet.height = canvasHeight;
+    const ctx = sheet.getContext('2d');
+    ctx.translate(sheet.width, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(canvasElement, 0, 0);
+    const link = document.createElement('a');
+    link.download = 'air-canvas.png';
+    link.href = sheet.toDataURL('image/png');
+    link.click();
 }
 
-// --- MAIN COMPUTER VISION LOOP ---
+buttons.forEach(btn => {
+    btn.el.tabIndex = 0;
+    btn.el.setAttribute('role', 'button');
+    btn.el.setAttribute('aria-label', btn.el.innerText || btn.el.id.slice(4));
+    btn.el.onclick = () => handleButtonClick(btn);
+    btn.el.onkeydown = event => {
+        if (['Enter', ' '].includes(event.key)) {
+            event.preventDefault();
+            btn.el.click();
+        }
+    };
+});
+
 function onResults(results) {
-    if (isProcessingAI) return;
+    
 
     if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
         statusText.innerText = "Waiting for hand...";
@@ -128,7 +136,8 @@ function onResults(results) {
 
         buttons.forEach(btn => {
             if (x > btn.x && x < btn.x + btn.w && y > btn.y && y < btn.y + btn.h) {
-                handleButtonClick(btn);
+                if (btn.action !== 'magic') handleButtonClick(btn);
+                else statusText.innerText = 'Click Save PNG to download';
             }
         });
         lastX = x; lastY = y;
@@ -180,4 +189,6 @@ const camera = new Camera(videoElement, {
     width: 1280,
     height: 720
 });
-camera.start();
+camera.start().catch(() => {
+    statusText.innerText = 'Camera unavailable. Allow access and reload.';
+});

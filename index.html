@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ultimate AI Air Canvas</title>
+    <title>Air Canvas · Drawing studio</title>
     
     <link rel="stylesheet" href="style.css">
 
@@ -19,26 +19,18 @@
     <canvas id="output_canvas"></canvas>
 
     <div class="header-ui">
-        <div class="tool-box" id="toolbar">
+        <strong class="wordmark">Air Canvas</strong><div class="tool-box" id="toolbar">
             <div class="color-option active" id="btn-green" style="background: #00FF00;" data-color="#00FF00"></div>
             <div class="color-option" id="btn-red" style="background: #FF0000;" data-color="#FF0000"></div>
             <div class="color-option" id="btn-blue" style="background: #0000FF;" data-color="#0000FF"></div>
             <div class="ui-btn" id="btn-clear">Clear</div>
-            <div class="ui-btn magic-btn" id="btn-magic">✨ AI Gen ✨</div>
+            <div class="ui-btn magic-btn" id="btn-magic">Save PNG</div>
         </div>
     </div>
 
-    <div class="status-msg" id="status">Loading AI Models...</div>
+    <div class="status-msg" role="status" id="status">Starting camera…</div>
 
-    <div id="ai-result-overlay">
-        <h2>AI Generated Result</h2>
-        <p>(This is a demo result)</p>
-        <img id="ai-result-img" src="" alt="AI Result">
-        <button class="close-overlay" onclick="closeOverlay()">Close</button>
-    </div>
+    <aside>One finger draws &nbsp; / &nbsp; Two select &nbsp; / &nbsp; Four erase</aside>
 </div>
-
 <script src="script.js"></script>
-
-</body>
-</html>
+</body></html>
