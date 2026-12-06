@@ -1,4 +1,8 @@
-# Air Canvas
+![Air Canvas — Gesture drawing](./cover.svg)
+
+**[Open the canvas source](index.html) · [Gesture controls](script.js) · [Local setup](#try-it-locally)**
+
+---
 
 Draw over a live camera feed with one hand. MediaPipe tracks your fingertips and the browser draws each stroke on a transparent canvas.
 
