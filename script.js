@@ -1,204 +1,211 @@
-
-
-const isMirrored = true; 
-
-const videoElement = document.getElementById('input_video');
-const canvasElement = document.getElementById('output_canvas');
-canvasElement.style.transform = "none";
-const canvasCtx = canvasElement.getContext('2d');
+const video = document.getElementById('input_video');
+const canvas = document.getElementById('output_canvas');
+const ctx = canvas.getContext('2d');
 const statusText = document.getElementById('status');
-
-let drawColor = '#00FF00';
-let canvasWidth = window.innerWidth;
-let canvasHeight = window.innerHeight;
-let lastX = 0, lastY = 0;
-
-
-// Define UI Buttons
-let buttons = [
-    { el: document.getElementById('btn-green'), action: 'color', val: '#00FF00' },
-    { el: document.getElementById('btn-red'), action: 'color', val: '#FF0000' },
-    { el: document.getElementById('btn-blue'), action: 'color', val: '#0000FF' },
-    { el: document.getElementById('btn-clear'), action: 'clear' },
-    { el: document.getElementById('btn-magic'), action: 'magic' }
-];
-
-function resizeCanvas() {
-    canvasWidth = window.innerWidth;
-    canvasHeight = window.innerHeight;
-    canvasElement.width = canvasWidth;
-    canvasElement.height = canvasHeight;
-    
-    setTimeout(() => {
-        buttons.forEach(btn => {
-            const rect = btn.el.getBoundingClientRect();
-
-
-
-            btn.x = rect.left; 
-            btn.y = rect.top; 
-            btn.w = rect.width; 
-            btn.h = rect.height;
-        });
-    }, 500); 
-}
-window.addEventListener('resize', resizeCanvas);
-resizeCanvas(); 
-
-function handleButtonClick(btn) {
-    if (btn.action === 'color') {
-        drawColor = btn.val;
-        buttons.forEach(b => b.el.classList.remove('active'));
-        btn.el.classList.add('active');
-    } else if (btn.action === 'clear') {
-        canvasCtx.clearRect(0, 0, canvasWidth, canvasHeight);
-    } else if (btn.action === 'magic') {
-        saveDrawing();
-    }
-}
-
-function saveDrawing() {
-    const sheet = document.createElement('canvas');
-    sheet.width = canvasWidth;
-    sheet.height = canvasHeight;
-    const ctx = sheet.getContext('2d');
-    ctx.drawImage(canvasElement, 0, 0);
-    const link = document.createElement('a');
-    link.download = 'air-canvas.png';
-    link.href = sheet.toDataURL('image/png');
-    link.click();
-}
-
-buttons.forEach(btn => {
-    btn.el.tabIndex = 0;
-    btn.el.setAttribute('role', 'button');
-    btn.el.setAttribute('aria-label', btn.el.innerText || btn.el.id.slice(4));
-    btn.el.onclick = () => handleButtonClick(btn);
-    btn.el.onkeydown = event => {
-        if (['Enter', ' '].includes(event.key)) {
-            event.preventDefault();
-            btn.el.click();
-        }
-    };
-});
-
 const pointer = document.createElement('div');
 pointer.style.cssText = 'position:fixed;z-index:25;width:20px;height:20px;border:2px solid white;border-radius:50%;box-shadow:0 0 0 1px #161616;pointer-events:none;transform:translate(-50%,-50%)';
 pointer.hidden = true;
 document.body.append(pointer);
-let drawing = false;
 
-function onResults(results) {
+// The video is mirrored in CSS. Hand coordinates already account for that flip.
+canvas.style.transform = 'none';
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const colours = ['green', 'red', 'blue'].map(name => document.getElementById('btn-' + name));
+const clear = document.getElementById('btn-clear');
+const save = document.getElementById('btn-magic');
+const tools = [...colours, clear, save];
+const clearDelay = 750;
+let ink = colours[0].dataset.color;
+let previous = null;
+let clearStarted = null;
+let resizeSource = null;
+
+function resetGesture() {
+    previous = null;
+    clearStarted = null;
     pointer.hidden = true;
-    
+}
 
-    if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
-        statusText.innerText = "Hold one hand in view";
-        drawing = false;
-        lastX = 0; lastY = 0;
-        return;
+window.addEventListener('resize', () => {
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    if (!width || !height || (canvas.width === width && canvas.height === height)) return;
+
+    // Changing the backing size resets the bitmap, even on a phone rotation.
+    // Reuse the last painted bitmap throughout a resize or orientation change.
+    if (!resizeSource) {
+        resizeSource = document.createElement('canvas');
+        resizeSource.width = canvas.width;
+        resizeSource.height = canvas.height;
+        resizeSource.getContext('2d').drawImage(canvas, 0, 0);
     }
+    const original = resizeSource;
+    canvas.width = width;
+    canvas.height = height;
+    const scale = Math.min(width / original.width, height / original.height);
+    const w = original.width * scale;
+    const h = original.height * scale;
+    ctx.drawImage(original, (width - w) / 2, (height - h) / 2, w, h);
+    resetGesture();
+});
 
-    const landmarks = results.multiHandLandmarks[0];
-    const indexTip = landmarks[8];
-
-    let rawX;
-    if (isMirrored) {
-        // Invert X for Mirror effect (Right moves Right)
-        rawX = (1 - indexTip.x) * canvasWidth;
-    } else {
-        // Normal Camera mode (Right moves Left)
-        rawX = indexTip.x * canvasWidth;
-    }
-    
-    let rawY = indexTip.y * canvasHeight;
-    // Match the centred crop applied to the webcam by object-fit: cover.
-    if (videoElement.videoWidth && videoElement.videoHeight) {
-        const scale = Math.max(canvasWidth / videoElement.videoWidth, canvasHeight / videoElement.videoHeight);
-        rawX = canvasWidth / 2 + (rawX / canvasWidth - .5) * videoElement.videoWidth * scale;
-        rawY = canvasHeight / 2 + (indexTip.y - .5) * videoElement.videoHeight * scale;
-    }
-
-    // Smoothing Logic
-    const alpha = 0.5; 
-    const x = lastX === 0 ? rawX : lastX + alpha * (rawX - lastX);
-    const y = lastY === 0 ? rawY : lastY + alpha * (rawY - lastY);
-
-    // Detect Fingers Up
-    const indexUp = indexTip.y < landmarks[6].y;
-    const middleUp = landmarks[12].y < landmarks[10].y;
-    const ringUp = landmarks[16].y < landmarks[14].y;
-    const pinkyUp = landmarks[20].y < landmarks[18].y;
-
-    const isSelectionMode = indexUp && middleUp && !ringUp && !pinkyUp; 
-    const isDrawingMode = indexUp && !middleUp && !ringUp && !pinkyUp;  
-    const isEraserMode = indexUp && middleUp && ringUp && pinkyUp;      
-
-    canvasCtx.globalCompositeOperation = "source-over";
-
-    if (!isDrawingMode) drawing = false;
-    if (isSelectionMode) {
-        statusText.innerText = "Point at a colour or Clear";
-        pointer.hidden = false;
-        pointer.style.left = x + 'px';
-        pointer.style.top = y + 'px';
-
-        buttons.forEach(btn => {
-            if (x > btn.x && x < btn.x + btn.w && y > btn.y && y < btn.y + btn.h) {
-                if (btn.action !== 'magic') handleButtonClick(btn);
-                else statusText.innerText = 'Click Save PNG to download';
-            }
-        });
-        lastX = x; lastY = y;
-    } 
-
-    else if (isEraserMode) {
-        statusText.innerText = "Erasing";
-        canvasCtx.globalCompositeOperation = "destination-out"; 
-        canvasCtx.beginPath();
-        canvasCtx.arc(x, y, 40, 0, 2 * Math.PI);
-        canvasCtx.fillStyle = "rgba(0,0,0,1)";
-        canvasCtx.fill();
-        lastX = x; lastY = y;
-    }
-
-    else if (isDrawingMode) {
-        statusText.innerText = "Drawing";
-        const depth = Math.abs(indexTip.z);
-        const dynamicSize = Math.max(3, Math.min(35, 150 * depth));
-
-        canvasCtx.beginPath();
-        canvasCtx.moveTo(drawing ? lastX : x, drawing ? lastY : y);
-        drawing = true;
-        canvasCtx.lineTo(x, y);
-        canvasCtx.strokeStyle = drawColor;
-        canvasCtx.lineWidth = dynamicSize;
-        canvasCtx.lineCap = "round";
-        canvasCtx.stroke();
-        lastX = x; lastY = y;
-    } 
-    else {
-        statusText.innerText = "Paused";
-        lastX = x; lastY = y;
+function chooseColour(button) {
+    ink = button.dataset.color;
+    for (const colour of colours) {
+        colour.classList.toggle('active', colour === button);
+        colour.setAttribute('aria-pressed', String(colour === button));
     }
 }
 
-const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
-hands.setOptions({
-    maxNumHands: 1,
-    minDetectionConfidence: 0.75,
-    minTrackingConfidence: 0.75,
-    modelComplexity: 1
-});
-hands.onResults(onResults);
+function activate(button) {
+    if (button === save) {
+        const link = document.createElement('a');
+        link.download = 'air-canvas.png';
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+    } else if (button === clear) {
+        resizeSource = null;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        previous = null;
+    } else {
+        chooseColour(button);
+    }
+}
 
-const camera = new Camera(videoElement, {
-    onFrame: async () => {
-        await hands.send({image: videoElement});
-    },
-    width: 1280,
-    height: 720
-});
-camera.start().catch(() => {
+for (const button of tools) {
+    button.tabIndex = 0;
+    button.setAttribute('role', 'button');
+    button.setAttribute('aria-label', button.innerText || button.id.slice(4));
+    button.onclick = () => activate(button);
+    button.onkeydown = event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            if (!event.repeat) button.click();
+        }
+    };
+}
+chooseColour(colours[0]);
+
+function selectAt(x, y) {
+    pointer.hidden = false;
+    pointer.style.left = x + 'px';
+    pointer.style.top = y + 'px';
+    const target = tools.find(button => {
+        const box = button.getBoundingClientRect();
+        return x >= box.left && x < box.right && y >= box.top && y < box.bottom;
+    });
+
+    // A hand moving across the toolbar should not wipe an entire drawing.
+    if (target === clear) {
+        const now = performance.now();
+        clearStarted ??= now;
+        if (now - clearStarted >= clearDelay) {
+            activate(clear);
+            clearStarted = Infinity;
+        }
+        return clearStarted === Infinity ? 'Cleared' : 'Hold here to clear';
+    }
+
+    clearStarted = null;
+    if (target === save) return 'Click Save PNG to download';
+    if (target && target.dataset.color !== ink) chooseColour(target);
+    return 'Point at a colour or hold over Clear';
+}
+
+function gesture(hand) {
+    const [index, middle, ring, little] = [8, 12, 16, 20].map(i => hand[i].y < hand[i - 2].y);
+    if (index && middle && ring && little) return 'erase';
+    if (!index || ring || little) return 'pause';
+    return middle ? 'select' : 'draw';
+}
+
+function screenPoint(tip) {
+    // object-fit: cover centres the video and crops its longer side.
+    const width = video.videoWidth || canvas.width;
+    const height = video.videoHeight || canvas.height;
+    const scale = Math.max(canvas.width / width, canvas.height / height);
+    return {
+        x: canvas.width / 2 + (0.5 - tip.x) * width * scale,
+        y: canvas.height / 2 + (tip.y - 0.5) * height * scale
+    };
+}
+
+function paint(point, mode, size) {
+    resizeSource = null;
+    ctx.globalCompositeOperation = mode === 'erase' ? 'destination-out' : 'source-over';
+    ctx.beginPath();
+    if (previous) {
+        ctx.moveTo(previous.x, previous.y);
+        ctx.lineTo(point.x, point.y);
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = size;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+    } else {
+        ctx.arc(point.x, point.y, size / 2, 0, 2 * Math.PI);
+        ctx.fillStyle = ink;
+        ctx.fill();
+    }
+}
+
+function onResults(results) {
+    const hand = results.multiHandLandmarks?.[0];
+    const mode = hand ? gesture(hand) : 'pause';
+    if (mode !== previous?.mode) resetGesture();
+    if (mode === 'pause') {
+        statusText.innerText = hand ? 'Paused' : 'Hold one hand in view';
+        return;
+    }
+
+    const tip = hand[8];
+    const point = screenPoint(tip);
+    if (mode === 'select') {
+        statusText.innerText = selectAt(point.x, point.y);
+    } else {
+        if (previous) {
+            point.x = (previous.x + point.x) / 2;
+            point.y = (previous.y + point.y) / 2;
+        }
+        statusText.innerText = mode === 'draw' ? 'Drawing' : 'Erasing';
+        const size = mode === 'erase' ? 80 : Math.max(3, Math.min(35, 150 * Math.abs(tip.z)));
+        paint(point, mode, size);
+    }
+    previous = { ...point, mode };
+}
+
+async function startCamera() {
+    if (typeof Hands === 'undefined' || typeof Camera === 'undefined') {
+        statusText.innerText = 'Hand tracking could not load. Check your connection and reload.';
+        return;
+    }
+    const hands = new Hands({
+        locateFile: file => 'https://cdn.jsdelivr.net/npm/@mediapipe/hands/' + file
+    });
+    hands.setOptions({
+        maxNumHands: 1,
+        minDetectionConfidence: 0.75,
+        minTrackingConfidence: 0.75,
+        modelComplexity: 1
+    });
+    hands.onResults(onResults);
+    const camera = new Camera(video, {
+        onFrame: async () => {
+            try {
+                await hands.send({ image: video });
+            } catch {
+                resetGesture();
+                statusText.innerText = 'Hand tracking stopped. Check your connection and reload.';
+                await camera.stop();
+            }
+        },
+        width: 1280,
+        height: 720
+    });
+    await camera.start();
+}
+
+startCamera().catch(() => {
     statusText.innerText = 'Camera unavailable. Allow access and reload.';
 });
